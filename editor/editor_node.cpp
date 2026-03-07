@@ -72,6 +72,7 @@
 #include "servers/navigation_server_3d.h"
 #include "servers/rendering_server.h"
 
+#include "core/profiling/profiling.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/asset_library/asset_library_editor_plugin.h"
 #include "editor/audio/audio_stream_preview.h"
@@ -8622,6 +8623,11 @@ EditorNode::EditorNode() {
 	project_menu->set_item_submenu_node(project_menu->get_item_index(PROJECT_VERSION_CONTROL), vcs_actions_menu);
 
 	add_editor_plugin(memnew(AudioBusesEditorPlugin(audio_bus_editor)));
+
+#ifdef TRACY_ENABLE
+
+	add_editor_plugin(memnew(tracy::ProFileEditorPlugin));
+#endif
 
 	for (int i = 0; i < EditorPlugins::get_plugin_count(); i++) {
 		add_editor_plugin(EditorPlugins::create(i));

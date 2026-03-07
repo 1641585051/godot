@@ -56,6 +56,7 @@
 #include "core/os/os.h"
 #include "core/os/thread.h"
 #include "servers/text_server.h"
+#include "core/profiling/profiling.h"
 
 #ifdef TOOLS_ENABLED
 #include "core/os/keyboard.h"
@@ -1699,6 +1700,25 @@ int CSharpInstance::get_method_argument_count(const StringName &p_method, bool *
 
 Variant CSharpInstance::callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) {
 	ERR_FAIL_COND_V(script.is_null(), Variant());
+
+	const CSharpScript::MethodKey method_key{ p_method, p_argcount };
+
+	const godotsharp::MethodTrampoline *trampoline = script->method_trampolines.getptr(method_key);
+	if (trampoline != nullptr) {
+		Variant ret;
+		GDMonoCache::managed_callbacks.CSharpInstanceBridge_CallViaTrampoline(
+				*trampoline, gchandle.get_intptr(), p_args, p_argcount, &r_error, &ret);
+		if (likely(r_error.error == Callable::CallError::CALL_OK)) {
+			return ret;
+		}
+		return Variant();
+	}
+
+	if (likely(!script->should_fallback_to_legacy_trampolines)) {
+		r_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
+		return Variant();
+	}
+	GodotProfileZoneScript(this, StringName(script->get_path()), script->get_class_name(), p_method,script->get_member_line(p_method));
 
 	Variant ret;
 	GDMonoCache::managed_callbacks.CSharpInstanceBridge_Call(
