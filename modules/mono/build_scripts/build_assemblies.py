@@ -195,7 +195,7 @@ def run_msbuild(tools: ToolsLocation, sln: str, chdir_to: str, msbuild_args: lis
     return subprocess.call(args, env=msbuild_env, cwd=chdir_to)
 
 
-def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, werror):
+def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, use_profiling_on_cs, werror):
     target_filenames = [
         "GodotSharp.dll",
         "GodotSharp.pdb",
@@ -222,6 +222,9 @@ def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, pre
             args += ["/p:GodotNoDeprecated=true"]
         if werror:
             args += ["/p:TreatWarningsAsErrors=true"]
+        if use_profiling_on_cs != "":
+                args += ["/p:UseProfilingOnCs=true"]
+                args += ["/p:ProfilingType=USE_" + use_profiling_on_cs]
 
         sln = os.path.join(module_dir, "glue/GodotSharp/GodotSharp.sln")
         exit_code = run_msbuild(msbuild_tool, sln=sln, chdir_to=module_dir, msbuild_args=args)
@@ -342,14 +345,14 @@ def generate_sdk_package_versions():
 
 
 def build_all(
-    msbuild_tool, module_dir, output_dir, godot_platform, dev_debug, push_nupkgs_local, precision, no_deprecated, werror
+    msbuild_tool, module_dir, output_dir, godot_platform, dev_debug, push_nupkgs_local, precision, no_deprecated, werror, use_profiling_on_cs
 ):
     # Generate SdkPackageVersions.props and VersionDocsUrl constant
     generate_sdk_package_versions()
 
     # Godot API
     exit_code = build_godot_api(
-        msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, werror
+        msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, use_profiling_on_cs, werror
     )
     if exit_code != 0:
         return exit_code
@@ -363,6 +366,10 @@ def build_all(
         args += ["/p:ClearNuGetLocalCache=true", "/p:PushNuGetToLocalSource=" + push_nupkgs_local]
     if precision == "double":
         args += ["/p:GodotFloat64=true"]
+    if use_profiling_on_cs != "":
+        args += ["/p:UseProfilingOnCs=true"]
+        args += ["/p:ProfilingType=USE_" + use_profiling_on_cs]
+    
     exit_code = run_msbuild(msbuild_tool, sln=sln, chdir_to=module_dir, msbuild_args=args)
     if exit_code != 0:
         return exit_code
@@ -375,6 +382,9 @@ def build_all(
         args += ["/p:GodotFloat64=true"]
     if no_deprecated:
         args += ["/p:GodotNoDeprecated=true"]
+    if use_profiling_on_cs != "":
+            args += ["/p:UseProfilingOnCs=true"]
+            args += ["/p:ProfilingType=USE_" + use_profiling_on_cs]
     sln = os.path.join(module_dir, "editor/Godot.NET.Sdk/Godot.NET.Sdk.sln")
     exit_code = run_msbuild(msbuild_tool, sln=sln, chdir_to=module_dir, msbuild_args=args)
     if exit_code != 0:
@@ -408,6 +418,7 @@ def main():
         help="Build GodotSharp without using deprecated features. This is required, if the engine was built with 'deprecated=no'.",
     )
     parser.add_argument("--werror", action="store_true", default=False, help="Treat compiler warnings as errors.")
+    parser.add_argument("--use-profiling-on-cs",type=str,default="",help="use profiling on csharp project")
 
     args = parser.parse_args()
 
@@ -434,6 +445,7 @@ def main():
         args.precision,
         args.no_deprecated,
         args.werror,
+        args.use_profiling_on_cs
     )
     sys.exit(exit_code)
 

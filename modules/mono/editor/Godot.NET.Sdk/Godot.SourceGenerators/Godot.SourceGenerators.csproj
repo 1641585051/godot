@@ -4,6 +4,7 @@
     <LangVersion>10</LangVersion>
     <Nullable>enable</Nullable>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <DefineConstants>WINDOWS;LINUX;APPLE;UNIX</DefineConstants>
   </PropertyGroup>
   <PropertyGroup>
     <Description>Core C# source generator for Godot projects.</Description>
@@ -21,6 +22,8 @@
     <!-- Do not include the generator as a lib dependency -->
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <ProfilingType>null</ProfilingType>
+    <DefineConstants Condition="'$(UseProfilingOnCs)'== 'true'">$(ProfilingType)</DefineConstants>
   </PropertyGroup>
   <!-- Analyzer release tracking -->
   <ItemGroup>

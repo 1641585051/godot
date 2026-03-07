@@ -41,6 +41,8 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);GODOT</DefineConstants>
     <DefineConstants Condition=" '$(GodotFloat64)' == 'true' ">REAL_T_IS_DOUBLE;$(DefineConstants)</DefineConstants>
+    <ProfilingType>null</ProfilingType>
+    <DefineConstants Condition=" '$(UseProfilingOnCs)'== 'true' ">$(ProfilingType)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -74,6 +76,7 @@
     <Compile Include="Core\Attributes\ScriptPathAttribute.cs" />
     <Compile Include="Core\Attributes\SignalAttribute.cs" />
     <Compile Include="Core\Attributes\ToolAttribute.cs" />
+    <Compile Include="Core\Attributes\ProfilingAttributes.cs" Condition="'$(UseProfilingOnCs)' == 'true'"/>
     <Compile Include="Core\Basis.cs" />
     <Compile Include="Core\Bridge\CSharpInstanceBridge.cs" />
     <Compile Include="Core\Bridge\GCHandleBridge.cs" />

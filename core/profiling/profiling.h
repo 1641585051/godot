@@ -29,7 +29,6 @@
 /**************************************************************************/
 
 #pragma once
-
 #include "profiling.gen.h"
 
 // This header provides profiling primitives (implemented as macros) for various backends.
@@ -49,11 +48,63 @@
 
 #define TRACY_ENABLE
 
+#include <tracy/TracyC.h>
 #include <tracy/Tracy.hpp>
+
+#include "core/object/object.h"
+
+#ifdef TOOLS_ENABLED
+#include "editor/plugins/editor_plugin.h"
+#endif
 
 // Hijacking the tracy namespace so we can use their macros.
 namespace tracy {
 const SourceLocationData *intern_source_location(const void *p_function_ptr, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script);
+
+class TracyCZoneCtxA : public Object {
+	GDCLASS(TracyCZoneCtxA, Object);
+
+public:
+	TracyCZoneCtx tracyCZoneCtx;
+
+	TracyCZoneCtxA();
+
+	~TracyCZoneCtxA();
+};
+
+// When manually marking positions in tracy, you need to provide a hash value that won't repeat.
+TracyCZoneCtxA *ProFileEmitZoneBegin(const StringName &p_location_format_str, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script);
+
+void ProFileEmitZoneEnd(TracyCZoneCtxA *ctx);
+
+void ProFileEmitZeroName(TracyCZoneCtxA *ctx, const StringName &p_name);
+
+void ProFileEmitZeroColor(TracyCZoneCtxA *ctx, uint32_t color);
+
+void ProFileEmitZeroText(TracyCZoneCtxA *ctx, const StringName &p_text);
+
+class ProFileEditorPlugin
+#ifdef TOOLS_ENABLED
+
+		: public EditorPlugin {
+	GDCLASS(ProFileEditorPlugin, EditorPlugin);
+
+public:
+	virtual String get_plugin_name() const override { return "ProFile"; }
+	virtual Dictionary get_state() const override;
+
+	bool has_main_screen() const override { return false; }
+
+	virtual void set_state(const Dictionary &p_state) override;
+
+#else
+{
+public:
+
+#endif
+	ProFileEditorPlugin();
+};
+
 } //namespace tracy
 
 // Define tracing macros.
@@ -77,6 +128,18 @@ const SourceLocationData *intern_source_location(const void *p_function_ptr, con
 	tracy::ScopedZone __godot_tracy_script(tracy::intern_source_location(m_ptr, m_file, m_function, m_name, m_line, true))
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line) \
 	tracy::ScopedZone __godot_tracy_zone_system_call(tracy::intern_source_location(m_ptr, m_file, m_function, m_name, m_line, false))
+
+#define GodotProFileEmitZoneBegin(m_location_format_str, m_file, m_function, m_name, m_line) \
+	tracy::ProFileEmitZoneBegin(m_location_format_str, m_file, m_function, m_name, m_line, true)
+#define GodotProFileEmitZoneEnd(ctx) \
+	tracy::ProFileEmitZoneEnd(ctx)
+
+#define GodotProFileEmitZeroName(ctx, name) \
+	tracy::ProFileEmitZeroName(ctx, name)
+#define GodotProFileEmitZeroColor(ctx, color) \
+	tracy::ProFileEmitZeroColor(ctx, color)
+#define GodotProFileEmitZeroText(ctx, text) \
+	tracy::ProFileEmitZeroText(ctx, text)
 
 // Memory allocation
 #ifdef GODOT_PROFILER_TRACK_MEMORY

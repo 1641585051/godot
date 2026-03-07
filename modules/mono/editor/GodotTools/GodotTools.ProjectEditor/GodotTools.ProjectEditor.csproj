@@ -5,6 +5,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
+    <ProfilingType>null</ProfilingType>
+    <DefineConstants Condition="'$(UseProfilingOnCs)'== 'true'">$(ProfilingType)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

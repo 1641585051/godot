@@ -632,5 +632,21 @@ namespace Godot.NativeInterop
         public static partial long godotsharp_packed_color_array_size(in godot_packed_color_array p_self);
 
         public static partial long godotsharp_array_size(in godot_array p_self);
+
+
+        //profile
+#if USE_TRACY
+        public static partial IntPtr godotsharp_godot_profile_zone_script_begin(in godot_string p_location_format_str, in godot_string p_file, in godot_string p_function, in godot_string p_name, uint p_line);
+
+        public static partial void godotsharp_godot_profile_zone_script_end(IntPtr ctx);
+
+        public static partial void godotsharp_godot_proFile_emit_zero_name(IntPtr ctx, in godot_string p_name);
+
+        public static partial void godotsharp_godot_proFile_emit_zero_color(IntPtr ctx, uint color);
+
+        public static partial void godotsharp_godot_proFile_emit_zero_text(IntPtr ctx, in godot_string p_text);
+
+#endif
+
     }
 }

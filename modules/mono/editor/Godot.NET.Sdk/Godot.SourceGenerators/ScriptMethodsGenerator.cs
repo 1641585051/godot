@@ -1,9 +1,15 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Drawing;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+
 
 namespace Godot.SourceGenerators
 {
@@ -18,7 +24,24 @@ namespace Godot.SourceGenerators
         {
             if (context.IsGodotSourceGeneratorDisabled("ScriptMethods"))
                 return;
+#if USE_TRACY
+            var allClassesData = context
+                .Compilation.SyntaxTrees
+                .SelectMany(tree =>
+                    tree.GetRoot().DescendantNodes()
+                        .OfType<ClassDeclarationSyntax>()
+                        .SelectCSharpScriptClasses(context.Compilation)
+                        .Where(x => true)
+                        .Select(x => new Tuple<INamedTypeSymbol,SyntaxTree>(x.symbol,tree))
+                ).ToLookup(t => t.Item1, t => t.Item2)
+                .ToDictionary(t => t.Key, t => t.First());
 
+                var allClasses = allClassesData.Keys
+                .Distinct<INamedTypeSymbol>( SymbolEqualityComparer.Default)
+                .ToArray();
+
+                var allTrees = allClassesData.Values.ToArray();
+#endif
             INamedTypeSymbol[] godotClasses = context
                 .Compilation.SyntaxTrees
                 .SelectMany(tree =>
@@ -44,9 +67,27 @@ namespace Godot.SourceGenerators
                 .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
                 .ToArray();
 
+            var typeCache = new MarshalUtils.TypeCache(context.Compilation);
+#if USE_TRACY
+
+            if (allClasses.Length > 0)
+            {
+
+                foreach (var iNamedTypeSymbol in allClasses)
+                {
+                    VisitCSharpClass(
+                            context,
+                            allClassesData[iNamedTypeSymbol],
+                            iNamedTypeSymbol,
+                            allClasses,
+                            allTrees
+                            );
+                }
+            }
+#endif
+
             if (godotClasses.Length > 0)
             {
-                var typeCache = new MarshalUtils.TypeCache(context.Compilation);
 
                 foreach (var godotClass in godotClasses)
                 {
@@ -68,6 +109,984 @@ namespace Godot.SourceGenerators
                 }
             }
         }
+
+#if USE_TRACY
+        private class UsingFind : CSharpSyntaxWalker
+        {
+
+            public List<UsingDirectiveSyntax> AllUsingDirectiveSyntaxes { get; private set; } =
+                new List<UsingDirectiveSyntax>();
+
+            public override void VisitUsingDirective(UsingDirectiveSyntax node)
+            {
+
+                AllUsingDirectiveSyntaxes.Add(node);
+
+                base.VisitUsingDirective(node);
+            }
+
+        }
+
+        private class MethodCallSymbolFound : CSharpSyntaxWalker
+        {
+
+            public List<InvocationExpressionSyntax> MethodCalls { get; private set; } = new List<InvocationExpressionSyntax>();
+
+            public override void VisitInvocationExpression(InvocationExpressionSyntax node)
+            {
+                MethodCalls.Add(node);
+
+                base.VisitInvocationExpression(node);
+
+
+            }
+
+        }
+
+
+
+
+        private static void VisitCSharpClass(GeneratorExecutionContext context,
+            SyntaxTree tree,
+            INamedTypeSymbol symbol,
+            INamedTypeSymbol[] allClass,
+            SyntaxTree[] allTrees)
+        {
+
+            // Classes with private access aren't analyzed uniformly, because if users want to analyze these symbols,
+            // they need to temporarily make them public themselves. This aligns with C#'s design intention.
+            if (symbol.DeclaredAccessibility == Accessibility.Private)
+            {
+                return;
+            }
+
+            // Specifically, class type symbols that skip all Tool attribute annotations
+            if (symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "ToolAttribute" & a.AttributeClass?.ContainingNamespace.FullQualifiedNameOmitGlobal() == "Godot" ))
+            {
+                return;
+            }
+
+            // As long as there's one type that's private in the whole type structure, the downstream types won't be analyzed.
+            // ToolAttribute Also works
+            var fullNameElements = symbol.ToDisplayString().Split('.').ToList();
+
+            for (var i = 1; i < fullNameElements.Count; i++)
+            {
+                var needBuildElements = new List<string>();
+                for (var j = 0; j < fullNameElements.Count -i; j++)
+                {
+                    needBuildElements.Add(fullNameElements[j]);
+                }
+
+                if (allClass.Any(e => (e.ToDisplayString() == string.Join(".", needBuildElements) && e.DeclaredAccessibility == Accessibility.Private) | e.GetAttributes().Any(a => a.AttributeClass?.Name == "ToolAttribute" & a.AttributeClass?.ContainingNamespace.FullQualifiedNameOmitGlobal() == "Godot" )))
+                {
+                    return;
+                }
+
+            }
+
+
+            var findAllUsing = new UsingFind();
+
+            INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+            string classNs = namespaceSymbol != null && !namespaceSymbol.IsGlobalNamespace ?
+                namespaceSymbol.FullQualifiedNameOmitGlobal() :
+                string.Empty;
+            bool hasNamespace = classNs.Length != 0;
+
+            if (classNs.Contains("Godot.") | classNs == "Godot" |
+            classNs.Contains("GodotTools.") | classNs == "GodotTools")
+            {
+                return;
+            }
+
+            findAllUsing.Visit(tree.GetRoot());
+
+            string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint() + "_ProFileMethod.generated";
+
+            var source = new StringBuilder();
+
+            var usings = BasicUsing(source).ToList();
+
+            foreach (var usingDirectiveSyntax in findAllUsing.AllUsingDirectiveSyntaxes)
+            {
+
+                var fullString = usingDirectiveSyntax.ToFullString();
+                if (fullString == "") continue;
+                if (usings.Any(e => e.StartsWith(fullString.Replace("\r","").Replace("\n","")))) continue;
+                source.Append(fullString);
+                usings.Add(fullString);
+
+            }
+
+            source.Append("\n");
+
+            if (hasNamespace)
+            {
+                source.Append("namespace ");
+                source.Append(classNs);
+                source.Append(" {\n\n");
+            }
+
+            var classNa = symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
+            var classNaFull = symbol.ToDisplayString();
+
+            var members = symbol.GetMembers();
+
+            var methodSymbols = members
+                .Where(s => s.Kind == SymbolKind.Method && !s.IsImplicitlyDeclared)
+                .Cast<IMethodSymbol>()
+                .Where(m => m.MethodKind == MethodKind.Ordinary);
+
+
+            source.Append("        public class ");
+            source.Append("ProFilePatchClass");
+            source.Append(classNa);
+            //class
+            source.Append("\n        {\n");
+
+            var attributesDefineFunc = new List<KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>>();
+
+            var allParchClassMethodNonThisProject = new List<string>();
+
+            var hasBuildGenerateFuncName = new List<string>();
+
+            foreach (var methodSymbol in methodSymbols)
+            {
+                // Extern methods won’t be recorded because these methods are defined externally and unrelated to the current project.
+                // Plus, Extern methods are protected, and there’s no way to actively bypass that protection.
+                if (methodSymbol.IsExtern)
+                {
+                    return;
+                }
+
+                var methodName = methodSymbol.Name;
+
+                var generateAttributeCount = 0;
+
+                string generateName = methodName;
+
+                string[] generateParam = {};
+
+                string[] allParamType = {};
+
+                var methodArgs = methodSymbol.Parameters.Length != 0 ? String.Join(",", methodSymbol.Parameters.Select(t => "typeof(" + t.Type.ToDisplayString() + ")")) : null;
+
+                foreach (var attributeData in methodSymbol.GetAttributes())
+                {
+
+
+                    var attributeType = attributeData.AttributeClass;
+
+                    var fullNameSpace = attributeType?.ContainingNamespace.FullQualifiedNameOmitGlobal();
+
+                    // Only properties within the Godot.ProFiling namespace will be analyzed
+                    if (fullNameSpace != "Godot.ProFiling")
+                    {
+                        continue;
+                    }
+
+                    var args = new List<object>();
+                    foreach (var attributeDataConstructorArgument in attributeData.ConstructorArguments)
+                    {
+                        if (attributeDataConstructorArgument.Kind == TypedConstantKind.Array)
+                        {
+                            if (attributeDataConstructorArgument.Values != null)
+                                args.Add(attributeDataConstructorArgument.Values);
+
+                        }
+                        else
+                        {
+                            if (attributeDataConstructorArgument.Value != null)
+                                args.Add(attributeDataConstructorArgument.Value);
+                        }
+
+                    }
+
+                    if (attributeType is { Name: "GenerateMethodUsingTypesAttribute" })
+                    {
+                        void GenerateMethodUsingTypes(StringBuilder builder, object[] subArgs)
+                        {
+                            if (subArgs[0] is not ImmutableArray<TypedConstant> types)
+                            {
+                                return;
+                            }
+
+                            if (subArgs[1] is not ImmutableArray<TypedConstant> types2)
+                            {
+                                return;
+                            }
+
+                            var generateTypes = new List<string>();
+
+                            foreach (var type in types)
+                            {
+                                if (type.Value is Type)
+                                {
+                                    generateTypes.Add("typeof(" + type.Type?.ToDisplayString() + ")");
+                                }
+
+                            }
+
+                            var result = GenerateMethodBuild(methodSymbol, generateTypes.ToArray(), hasBuildGenerateFuncName, methodName);
+
+                            if (result.Item2)
+                            {
+                                generateName = result.Item1;
+
+                                generateParam = generateTypes.ToArray();
+
+                                var allTypes = new List<string>();
+
+                                foreach (var type in types2)
+                                {
+                                    if (type.Value is Type )
+                                    {
+                                        allTypes.Add("typeof(" + type.Type?.ToDisplayString() + ")");
+                                    }
+
+                                }
+
+                                allParamType = allTypes.ToArray();
+
+
+                            }
+
+                        }
+
+                        if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
+                        {
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name + generateAttributeCount, new Tuple<Action<StringBuilder, object[]>, object[]>(GenerateMethodUsingTypes, args.ToArray())));
+                            generateAttributeCount++;
+                        }
+
+                    }
+                    else if (attributeType is { Name: "OverNameAttribute" })
+                    {
+
+                        // see profiling.cpp ProFileEditorPlugin::get_state OverNameAttribute
+                        void OverName(StringBuilder builder, object[] subArgs)
+                        {
+                            if (subArgs[0] is not string overNameArg)
+                            {
+                                return;
+                            }
+
+                            builder.Append("                    var overName =");
+                            builder.Append("@\"");
+                            builder.Append(overNameArg);
+                            builder.Append("\"");
+                            builder.Append(";\n");
+
+                            builder.Append("			        using var overNameNativeStr = Marshaling.ConvertStringToNative(overName);\n");
+
+                            builder.Append("			        NativeFuncs.godotsharp_godot_proFile_emit_zero_name(ctx, overNameNativeStr);\n");
+
+                        }
+
+                        if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
+                        {
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverName, args.ToArray())));
+                        }
+
+                    }
+                    else if (attributeType is { Name: "OverColorAttribute" })
+                    {
+                        // see profiling.cpp ProFileEditorPlugin::get_state OverNameAttribute
+                        void OverColor(StringBuilder builder, object[] subArgs)
+                        {
+                            if (subArgs[0] is not string overColorArg)
+                            {
+                                return;
+                            }
+
+                            if (!overColorArg.StartsWith("Colors."))
+                            {
+                                return;
+                            }
+
+                            builder.Append("			        var colorToInt = ");
+                            builder.Append(overColorArg);
+                            builder.Append(".ToHtml(false);\n");
+
+                            builder.Append("                    var num = (uint)int.Parse(colorToInt, System.Globalization.NumberStyles.HexNumber);\n");
+
+                            builder.Append("			        NativeFuncs.godotsharp_godot_proFile_emit_zero_color(ctx, num);\n");
+
+
+                        }
+
+                        if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
+                        {
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverColor, args.ToArray())));
+                        }
+
+
+                    }
+                    else if (attributeType is { Name: "OverTextAttribute" })
+                    {
+
+                        void OverText(StringBuilder builder, object[] subArgs)
+                        {
+
+                            if (subArgs[0] is not string overTextArg)
+                            {
+                                return;
+                            }
+
+                            builder.Append("                    var overText =");
+                            builder.Append("@\"");
+                            builder.Append(overTextArg);
+                            builder.Append("\"");
+                            builder.Append(";\n");
+
+                            builder.Append("			        using var overTextNativeStr = Marshaling.ConvertStringToNative(overText);\n");
+
+                            builder.Append("			        NativeFuncs.godotsharp_godot_proFile_emit_zero_name(ctx, overTextNativeStr);\n");
+
+
+                        }
+
+                        if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
+                        {
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverText, args.ToArray())));
+                        }
+
+                    }
+                    else if (attributeType is { Name: "DetailedRecordAttribute" })
+                    {
+
+                        void DetailedRecord(StringBuilder builder, object[] subArgs)
+                        {
+
+                            if (subArgs[0] is not bool isLimitDetectionBeyondTheMethodsScope)
+                            {
+                                return;
+                            }
+
+                            var methodFound = new MethodCallSymbolFound();
+
+                            var syntaxReference = methodSymbol.DeclaringSyntaxReferences;
+                            var syntaxNodes = syntaxReference.Select(syntaxRef => syntaxRef.GetSyntax());
+
+                            var methodDeclaration = syntaxNodes.OfType<MethodDeclarationSyntax>()
+                                .First(mds => mds.Identifier.ValueText.Contains(methodSymbol.Name));
+
+                            methodFound.Visit(methodDeclaration.Body);
+
+                            var nowBuildSourceText = builder.ToString();
+
+                            var insert0 = string.Intern("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert" + methodArgs);
+
+                            var insert1 = string.Intern("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert1" + methodArgs);
+
+                            var insert2 = string.Intern("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert2" + methodArgs);
+
+                            if (nowBuildSourceText.Contains(insert0))
+                            {
+
+                                builder.Append("                private static Dictionary<string,System.Reflection.MethodInfo[]> cacheTargetMethods = new  Dictionary<string,System.Reflection.MethodInfo[]>();\n");
+
+                                foreach (var invocation in methodFound.MethodCalls)
+                                {
+
+                                    var parentNode = invocation.Expression.Parent;
+                                    if (parentNode == null)
+                                    {
+                                        continue;
+                                    }
+
+                                    var callType = context.Compilation.GetSemanticModel(tree).GetTypeInfo(parentNode).Type;
+
+                                    if (callType == null) continue;
+
+                                    if (allClass.Any(c =>
+                                    {
+                                        var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                                        return callType.Name == classStr | callType.Name.EndsWith(classStr);
+                                    }))
+                                    {
+                                        continue;
+                                    }
+
+                                    string methodStr = "";
+
+                                    ISymbol? callMethodSymbol = null;
+
+                                    if (invocation.Expression is MemberAccessExpressionSyntax memberAccess)
+                                    {
+
+                                        methodStr = memberAccess.Name.Identifier.ValueText;
+
+                                        callMethodSymbol = context.Compilation.GetSemanticModel(tree)
+                                            .GetSymbolInfo(memberAccess).Symbol;
+
+                                    }
+                                    else if (invocation.Expression is IdentifierNameSyntax identifierName)
+                                    {
+                                        methodStr = identifierName.Identifier.ValueText;
+
+                                        callMethodSymbol = context.Compilation.GetSemanticModel(tree)
+                                            .GetSymbolInfo(identifierName).Symbol;
+                                    }
+
+
+
+                                    if (allParchClassMethodNonThisProject.Any(n => n.Contains(methodStr)))
+                                    {
+                                        continue;
+                                    }
+
+
+                                    builder.Append("             public class ");
+                                    builder.Append("ProFilePatchClass_");
+                                    builder.Append(callType.Name);
+                                    builder.Append("_");
+                                    builder.Append(methodStr);
+                                    //class
+                                    builder.Append("\n               {\n");
+
+
+                                    //method0
+                                    builder.Append("                     static void ");
+                                    builder.Append("Prefix(out IntPtr __state)");
+                                    builder.Append("\n                   {\n");
+
+                                    TemplateGeneratorProFix(callMethodSymbol, builder, false);
+
+                                    builder.Append("\n                   }\n");
+
+                                    //method2
+                                    builder.Append("                     static void ");
+                                    builder.Append("Postfix(IntPtr __state)");
+                                    builder.Append("\n                   {\n");
+
+                                    TemplateGeneratorPostFix(builder);
+
+                                    builder.Append("\n                   }\n");
+
+                                    //class
+                                    builder.Append("\n               }\n\n");
+
+                                    // add full name on allParchClassMethodNonThisProject
+                                    var fullName = string.Intern(string.Join("_", "ProFilePatchClass", callType.Name, methodStr));
+
+                                    // classNs may be is String.Empty
+                                    allParchClassMethodNonThisProject.Add(fullName);
+
+                                }
+
+
+                            }
+                            else if (nowBuildSourceText.Contains(insert1))
+                            {
+
+                                foreach (var invocation in methodFound.MethodCalls)
+                                {
+                                    var parentNode = invocation.Expression.Parent;
+
+                                    if (parentNode == null)
+                                    {
+                                        continue;
+                                    }
+
+                                    var callType = context.Compilation.GetSemanticModel(tree).GetTypeInfo(parentNode).Type;
+
+                                    if (callType == null) continue;
+
+                                    if (allClass.Any(c =>
+                                    {
+                                        var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                                        return callType.Name == classStr | callType.Name.EndsWith(classStr);
+                                    }))
+                                    {
+                                        continue;
+                                    }
+
+                                    string methodStr = "";
+
+                                    if (invocation.Expression is MemberAccessExpressionSyntax memberAccess)
+                                    {
+                                        methodStr = memberAccess.Name.Identifier.ValueText;
+
+                                    }
+                                    else if (invocation.Expression is IdentifierNameSyntax identifierName)
+                                    {
+                                        methodStr = identifierName.Identifier.ValueText;
+
+                                    }
+
+                                    var targetSearchName = string.Intern(string.Join("_", "ProFilePatchClass", callType.Name, methodStr));
+
+                                    var targetClassFullName = allParchClassMethodNonThisProject.First(n => n == targetSearchName);
+
+                                    builder.Append("                    //add Patch on: ");
+                                    builder.Append(targetSearchName);
+                                    builder.Append("\n");
+
+                                    builder.Append("                    if(!cacheTargetMethods.ContainsKey(\"");
+                                    builder.Append(methodStr);
+                                    builder.Append("\")\n                       {");
+
+                                    builder.Append("                    var original");
+                                    builder.Append(targetSearchName);
+                                    builder.Append(" = typeof(");
+                                    builder.Append(callType.Name);
+                                    builder.Append(").GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance)");
+                                    builder.Append(".Where(m => m.Name == ");
+                                    builder.Append(methodStr);
+                                    builder.Append(");\n");
+
+                                    builder.Append("                    cacheTargetMethods.Add(\"");
+                                    builder.Append(methodStr);
+                                    builder.Append("\",original.ToArray()");
+                                    builder.Append(targetSearchName);
+                                    builder.Append(");");
+
+                                    builder.Append("                        }\n");
+
+                                    builder.Append("                    var prefix");
+                                    builder.Append(" = typeof(");
+                                    builder.Append(targetClassFullName);
+                                    builder.Append(").GetMethod(\"Prefix\");\n");
+
+
+                                    builder.Append("                    var postfix");
+                                    builder.Append(" = typeof(");
+                                    builder.Append(targetClassFullName);
+                                    builder.Append(").GetMethod(\"Postfix\");\n");
+
+
+                                    builder.Append("                    foreach(var methods in cacheTargetMethods[\"");
+                                    builder.Append(methodStr);
+                                    builder.Append("\"])\n");
+                                    builder.Append("                    {\n");
+                                    builder.Append("                        var prefixF = new HarmonyMethod(prefix);\n");
+                                    builder.Append("                        var postfixF = new HarmonyMethod(postfix);\n");
+                                    builder.Append("                        foreach(var method in methods)\n");
+                                    builder.Append("                        {\n");
+
+                                    builder.Append("                            CSProFilingMain.hook.Patch(method, prefixF, postfixF);\n");
+                                    builder.Append("                        }\n");
+                                    builder.Append("                    }\n");
+
+
+                                }
+
+
+                            }
+                            else if (nowBuildSourceText.Contains(insert2))
+                            {
+                                if (!isLimitDetectionBeyondTheMethodsScope)
+                                {
+                                    return;
+                                }
+
+                                foreach (var invocation in methodFound.MethodCalls)
+                                {
+                                    var parentNode = invocation.Expression.Parent;
+
+                                    if (parentNode == null)
+                                    {
+                                        continue;
+                                    }
+
+                                    var callType = context.Compilation.GetSemanticModel(tree).GetTypeInfo(parentNode).Type;
+
+                                    if (callType == null) continue;
+
+                                    if (allClass.Any(c =>
+                                        {
+                                            var classStr =
+                                                c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                                            return callType.Name == classStr | callType.Name.EndsWith(classStr);
+                                        }))
+                                    {
+                                        continue;
+                                    }
+
+                                    string methodStr = "";
+
+                                    if (invocation.Expression is MemberAccessExpressionSyntax memberAccess)
+                                    {
+                                        methodStr = memberAccess.Name.Identifier.ValueText;
+
+                                    }
+                                    else if (invocation.Expression is IdentifierNameSyntax identifierName)
+                                    {
+                                        methodStr = identifierName.Identifier.ValueText;
+
+                                    }
+
+                                    builder.Append("                    //UnPatch : ");
+                                    builder.Append(callType.Name);
+                                    builder.Append(".");
+                                    builder.Append(methodStr);
+                                    builder.Append("\n");
+
+                                    builder.Append("                    foreach(var methods in cacheTargetMethods[\"");
+                                    builder.Append(methodStr);
+                                    builder.Append("\"])\n");
+                                    builder.Append("                    {\n");
+                                    builder.Append("                        foreach(var method in methods)\n");
+                                    builder.Append("                        {\n");
+                                    builder.Append("                            CSProFilingMain.hook.Unpatch(method, HarmonyPatchType.Prefix);\n");
+                                    builder.Append("                            CSProFilingMain.hook.Unpatch(method, HarmonyPatchType.Postfix);\n");
+                                    builder.Append("                        }\n");
+
+                                    builder.Append("                    }\n");
+
+
+
+                                }
+
+
+                            }
+
+                        }
+
+                        if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
+                        {
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(DetailedRecord, args.ToArray())));
+                        }
+
+                    }
+
+                }
+
+                var generateMethodUsingTypesAttributeTuple = new Stack<KeyValuePair<string,Tuple<Action<StringBuilder,object[]>,object[]>>>(attributesDefineFunc.Where(pair => pair.Key.StartsWith("GenerateMethodUsingTypesAttribute")));
+
+                Next:
+                if (methodSymbol.IsGenericMethod)
+                {
+                    if (generateMethodUsingTypesAttributeTuple.Count == 0)
+                    {
+                        goto End;
+                    }
+
+                    var generateFunc = generateMethodUsingTypesAttributeTuple.Pop();
+                    generateFunc.Value.Item1(source, generateFunc.Value.Item2);
+
+                }
+
+                if (!methodSymbol.IsGenericMethod)
+                {
+                    source.Append("        [HarmonyPatch(typeof(");
+                    source.Append(classNaFull);
+                    source.Append(")");
+                    source.Append(")]\n");
+                    source.Append("        class ");
+                    source.Append("ProFilePatchMethodClass");
+                    source.Append(BaseMethodNameBuild(methodSymbol, methodName));
+                }
+                else
+                {
+                    source.Append("        [HarmonyPatch]\n");
+                    source.Append("        class ");
+                    source.Append("ProFilePatchMethodClass");
+                    source.Append(generateName);
+                }
+
+                //sub class
+                source.Append("\n        {\n");
+
+
+
+                //detailedRecord insert pos
+                var detailedRecordAttributeTuple = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "DetailedRecordAttribute").Value;
+                if (detailedRecordAttributeTuple != null)
+                {
+                    source.Append("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert" + methodArgs + "\n");
+
+                    detailedRecordAttributeTuple.Item1(source, detailedRecordAttributeTuple.Item2);
+
+                }
+
+                if (methodSymbol.IsGenericMethod)
+                {
+                    //https://github.com/pardeike/Harmony/issues/121
+                    source.Append("           static System.Reflection.MethodBase TargetMethod()\n");
+                    source.Append("           {");
+                    source.Append("                 return typeof(");
+                    source.Append(classNaFull);
+                    source.Append(").GetMethods().Where(m => m.Name ==");
+                    source.Append(methodName);
+                    source.Append(" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == ");
+                    source.Append(generateParam.Length);
+                    source.Append(" && m.GetParameters().Select(p => p.ParameterType.IsGenericParameter? typeof(GenerateMethodUsingTypesAttribute) : p.ParameterType).Concat(new [] { m.ReturnType }).ToArray().SequenceEqual(");
+                    source.Append("new Type[]{" + string.Join(",",allParamType) + "}");
+                    source.Append(").First().MakeGenericMethod(");
+                    source.Append("new Type[]{" + string.Join(",",generateParam) + "}");
+                    source.Append(");\n");
+                    source.Append("           }");
+
+                }
+
+                source.Append("        // Patch");
+                source.Append(methodName);
+                source.Append("//\n");
+
+                //HarmonyPrefix//
+
+                if (!methodSymbol.IsGenericMethod)
+                {
+                    source.Append("           [HarmonyPatch(\"");
+                    source.Append(methodName);
+                    source.Append("\"");
+
+                    if (methodArgs != null)
+                    {
+                        source.Append(",");
+                        source.Append(methodArgs);
+
+                    }
+                    source.Append(")]\n");
+                }
+
+                source.Append("           [HarmonyPrefix]\n");
+                source.Append("           static void ");
+                source.Append(methodName);
+                source.Append("Prefix(");
+                source.Append("out IntPtr __state)");
+
+                //method
+                source.Append("\n         {\n");
+
+                //detailedRecord insert pos
+
+                var detailedRecordAttributeTuplePrefix = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "DetailedRecordAttribute").Value;
+                if (detailedRecordAttributeTuplePrefix != null)
+                {
+
+                    source.Append("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert1" + methodArgs + "\n");
+
+                    detailedRecordAttributeTuplePrefix.Item1(source, detailedRecordAttributeTuplePrefix.Item2);
+
+                }
+
+                TemplateGeneratorProFix(methodSymbol, source);
+
+                //OverName insert pos
+                var overNameTuple = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "OverNameAttribute").Value;
+                overNameTuple?.Item1(source, overNameTuple.Item2);
+
+                //OverColor insert pos
+                var overColorTuple = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "OverColorAttribute").Value;
+                overColorTuple?.Item1(source, overColorTuple.Item2);
+
+                //OverText insert pos
+                var overTextTuple = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "OverTextAttribute").Value;
+                overTextTuple?.Item1(source, overTextTuple.Item2);
+
+                //method
+                source.Append("\n         }\n");
+
+                //HarmonyPostfix//
+
+                if (!methodSymbol.IsGenericMethod)
+                {
+                    source.Append("         [HarmonyPatch(\"");
+                    source.Append(methodName);
+                    source.Append("\"");
+                    if (methodArgs != null)
+                    {
+                        source.Append(",");
+                        source.Append(methodArgs);
+
+                    }
+                    source.Append(")]\n");
+                }
+
+                source.Append("           [HarmonyPostfix]\n");
+                source.Append("           static void ");
+                source.Append(methodName);
+                source.Append("Postfix(");
+                source.Append("IntPtr __state)");
+
+                //method
+                source.Append("\n         {\n");
+
+                TemplateGeneratorPostFix(source);
+
+                //detailedRecord insert pos
+                var detailedRecordAttributeTuplePostfix = attributesDefineFunc.FirstOrDefault(pair => pair.Key == "DetailedRecordAttribute").Value;
+                if (detailedRecordAttributeTuplePostfix != null)
+                {
+                    source.Append("//ProFilePatchMethodClass " + methodName + " DetailedRecord insert2" + methodArgs + "\n");
+
+                    detailedRecordAttributeTuplePostfix?.Item1(source, detailedRecordAttributeTuplePostfix.Item2);
+
+                }
+
+                //method
+                source.Append("\n         }\n");
+
+                //sub class
+                source.Append("\n        }\n");
+
+                if (methodSymbol.IsGenericMethod)
+                {
+                    goto Next;
+                }
+
+                End:
+                attributesDefineFunc.Clear();
+
+            }
+
+            //class
+            source.Append("\n        }\n");
+
+            if (hasNamespace)
+            {
+                source.Append("\n}\n");
+            }
+
+
+            context.AddSource(uniqueHint, SourceText.From(source.ToString(), Encoding.UTF8));
+            return;
+
+            string[] BasicUsing(StringBuilder Source)
+            {
+                var result = new[]
+                {
+                    "using Godot;\n",
+                    "using Godot.ProFiling;\n",
+                    "using Godot.NativeInterop;\n",
+                    "using System;\n",
+                    "using System.Linq;\n",
+                    "using System.Collections.Generic;\n",
+                    "using HarmonyLib;\n",
+                    "using ProFiling;\n"
+
+                };
+
+                foreach (var use in result)
+                {
+                    Source.Append(use);
+                }
+
+                return result;
+            }
+
+            void TemplateGeneratorProFix(ISymbol methodSymbol, StringBuilder source, bool isShowDefineLine = true)
+            {
+
+                var definedLocation = methodSymbol.Locations.First();
+                var defineLine = GetMethodDefineLine(methodSymbol);
+                var definePath = definedLocation.Path();
+
+                var formatStr = string.Intern(string.Join("#", definePath, methodSymbol.Name, defineLine));
+
+                source.Append("                 var filePath = ");
+                source.Append("@\"");
+                source.Append(definePath);
+                source.Append("\"");
+                source.Append(";\n");
+
+                if (isShowDefineLine)
+                {
+                    source.Append("                 var methodLine = ");
+                    source.Append(defineLine.ToString());
+                    source.Append(";\n");
+                }
+
+                source.Append("                 var memberName = ");
+                source.Append("\"");
+                source.Append(methodSymbol.Name);
+                source.Append("\"");
+                source.Append(";\n");
+
+                source.Append("                 var locationFormatStr = ");
+                source.Append("@\"");
+                source.Append(formatStr);
+                source.Append("\"");
+                source.Append(";\n");
+
+
+                source.Append("			        using var memberNameNativeStr = Marshaling.ConvertStringToNative(memberName);\n");
+
+                source.Append("			        using var fileNameNativeStr = Marshaling.ConvertStringToNative(filePath.Replace(\".cs\",\"\").Split(filePath.Contains(System.IO.Path.DirectorySeparatorChar) ? System.IO.Path.DirectorySeparatorChar : System.IO.Path.AltDirectorySeparatorChar)[^1]);\n");
+
+                source.Append("			        using var filePathNativeStr = Marshaling.ConvertStringToNative(filePath);\n");
+
+                source.Append("			        using var locationFormatNativeStr = Marshaling.ConvertStringToNative(locationFormatStr);\n");
+
+                source.Append("			        var ctx = NativeFuncs.godotsharp_godot_profile_zone_script_begin(locationFormatNativeStr, filePathNativeStr, memberNameNativeStr, fileNameNativeStr,");
+
+                source.Append(isShowDefineLine ? "(uint)methodLine" : "0");
+
+                source.Append(");\n");
+
+                source.Append("                 __state = ctx;\n");
+
+
+            }
+
+            Tuple<string,bool> GenerateMethodBuild(IMethodSymbol methodSymbol,string[] generateTypes, List<string> hasBuildFuncName, String methodName)
+            {
+
+                var typesListName = Md5Build(generateTypes.ToList());
+
+                if (hasBuildFuncName.Any(e => e == typesListName))
+                {
+                    // If the same method has already been generated, return false
+                    return new Tuple<string, bool>("",false);
+                }
+
+                var definePos = GetMethodDefineLine(methodSymbol);
+
+                var newMethodName = methodName + typesListName + definePos;
+
+                hasBuildFuncName.Add(typesListName);
+
+                return new Tuple<string, bool>(newMethodName, methodSymbol.IsGenericMethod);
+
+            }
+
+            void TemplateGeneratorPostFix(StringBuilder source)
+            {
+
+                source.Append("                 NativeFuncs.godotsharp_godot_profile_zone_script_end(__state);\n");
+
+            }
+
+            string BaseMethodNameBuild(IMethodSymbol methodSymbol, string methodName)
+            {
+                var typeNames = methodSymbol.Parameters.Select(type => "typeof(" + type.Type.ToDisplayString() + ")").Concat(new[]{ "typeof(" + methodSymbol.ReturnType.ToDisplayString() + ")" }).ToList();
+
+                return methodName + Md5Build(typeNames) + GetMethodDefineLine(methodSymbol);
+            }
+
+            int GetMethodDefineLine(ISymbol methodSymbol)
+            {
+                var definedLocation = methodSymbol.Locations.First();
+                return definedLocation.StartLine() + 1;
+            }
+
+            string Md5Build(List<string> elements)
+            {
+                string result;
+                using (var md5 = new MD5CryptoServiceProvider())
+                {
+                    var data = Encoding.UTF8.GetBytes(string.Join("", elements));
+                    var hashBytes = md5.ComputeHash(data);
+
+                    var sb = new StringBuilder();
+                    foreach (var b in hashBytes)
+                        sb.Append(b.ToString("x2")); // hex format
+
+                    result = sb.ToString();
+                }
+
+                return result;
+            }
+
+
+        }
+
+#endif
 
         private static void VisitGodotScriptClass(
             GeneratorExecutionContext context,
@@ -99,6 +1118,7 @@ namespace Godot.SourceGenerators
                 source.Append(" {\n\n");
             }
 
+
             if (isInnerClass)
             {
                 var containingType = symbol.ContainingType;
@@ -119,8 +1139,10 @@ namespace Godot.SourceGenerators
                 }
             }
 
+            var classNa = symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
             source.Append("partial class ");
-            source.Append(symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            source.Append(classNa);
             source.Append("\n{\n");
 
             var members = symbol.GetMembers();
