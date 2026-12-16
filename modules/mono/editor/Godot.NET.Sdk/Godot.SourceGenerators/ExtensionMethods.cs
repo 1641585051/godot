@@ -102,20 +102,15 @@ namespace Godot.SourceGenerators
         }
 
 
-        private static bool TryGetGodotScriptClass(
-            this ClassDeclarationSyntax cds, Compilation compilation,
-            out INamedTypeSymbol? symbol
-        )
+        private static bool TryGetGodotScriptClass(this ClassDeclarationSyntax cds, Compilation compilation, out INamedTypeSymbol? symbol)
         {
             bool GodotScriptCondition(INamedTypeSymbol? classTypeSymbol)
             {
-                return classTypeSymbol?.BaseType == null
-                       || !classTypeSymbol.BaseType.InheritsFrom("GodotSharp", GodotClasses.GodotObject);
+                return classTypeSymbol?.BaseType == null || !classTypeSymbol.BaseType.InheritsFrom("GodotSharp", GodotClasses.GodotObject);
 
             }
 
             return TryGetCSScriptClass(cds,compilation, GodotScriptCondition,out symbol);
-
 
         }
 

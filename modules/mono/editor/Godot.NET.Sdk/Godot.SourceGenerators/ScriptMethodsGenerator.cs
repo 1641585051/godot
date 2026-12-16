@@ -218,8 +218,7 @@ namespace Godot.SourceGenerators
                 return;
             }
 
-            var findAllUsing = new UsingFind();
-            findAllUsing.Visit(tree.GetRoot());
+            
 
             string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()
                                 + "_ProFileMethod.generated";

@@ -52,8 +52,11 @@
 
 #define TRACY_ENABLE
 
+#include <tracy/TracyC.h>
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyC.h>
+
+#include "core/object/object.h"
 
 #include "core/object/object.h"
 
@@ -191,6 +194,9 @@ struct PerfettoGroupedEventEnder {
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
 
+#define GodotProFileEmitZoneBegin(m_location_format_str, m_file, m_function, m_name, m_line)
+#define GodotProFileEmitZoneEnd(ctx)
+
 #define GodotProfileAlloc(m_ptr, m_size)
 #define GodotProfileFree(m_ptr)
 
@@ -250,6 +256,9 @@ private:
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
 
+#define GodotProFileEmitZoneBegin(m_location_format_str, m_file, m_function, m_name, m_line)
+#define GodotProFileEmitZoneEnd(ctx)
+
 // Instruments has its own memory profiling, so these are no-ops.
 #define GodotProfileAlloc(m_ptr, m_size)
 #define GodotProfileFree(m_ptr)
@@ -287,5 +296,9 @@ void godot_cleanup_profiler();
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 // Define a zone for a system call from a script (dynamic source location).
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
+
+//Define a zone that manually sets the source location and doesn't use RAII
+#define GodotProFileEmitZoneBegin(m_location_format_str, m_file, m_function, m_name, m_line) nullptr
+#define GodotProFileEmitZoneEnd(ctx)
 
 #endif
