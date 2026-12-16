@@ -232,22 +232,8 @@ namespace Godot.SourceGenerators
             source.Append("using System.Linq;\n");
             source.Append("using System.Collections.Generic;\n");
             source.Append("using HarmonyLib;\n");
-            source.Append("using System.");
             source.Append("using ProFiling;\n");
 
-            foreach (var usingDirectiveSyntax in findAllUsing.AllUsingDirectiveSyntaxes)
-            {
-                string nowBuildStr = source.ToString();
-                var fullString = usingDirectiveSyntax.ToFullString();
-                if (fullString != "")
-                {
-                    if (!nowBuildStr.Contains(fullString))
-                    {
-                        source.Append(fullString);
-                    }
-
-                }
-            }
             source.Append("\n");
 
             if (hasNamespace)
