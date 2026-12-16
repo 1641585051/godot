@@ -351,6 +351,36 @@ Dictionary tracy::ProFileEditorPlugin::get_state() const {
 		opf->store_line("	}\n");
 
 
+        opf->store_line("	//Detailed recording is done by analyzing symbols of assemblies not ");
+		opf->store_line("	//in the current project within the function on the existing tags and marking them together.");
+		opf->store_line("	//The marking scope of these symbols is limited to the current function.\n");
+		
+        opf->store_line("	//IsLimitDetectionBeyondTheMethodsScope is meant to solve the problem of releasing detection resources repeatedly. \n");
+		opf->store_line("   //Setting it to true means the detection resources aren't released, but this\n");
+        opf->store_line("	// strategy can cause the detection to end early. The default value is false.\n");
+
+        opf->store_line("	[AttributeUsage(AttributeTargets.Method)]\n");
+
+		opf->store_line("	public class DetailedRecordAttribute : Attribute");
+
+		opf->store_line("	{\n");
+
+
+		opf->store_line("		public bool IsLimitDetectionBeyondTheMethodsScope = false;\n");
+
+		opf->store_line("		public DetailedRecordAttribute(bool isLimitDetectionBeyondTheMethodsScope)\n");
+
+		opf->store_line("		{\n");
+
+		opf->store_line("			IsLimitDetectionBeyondTheMethodsScope = isLimitDetectionBeyondTheMethodsScope;\n");
+
+		opf->store_line("		}\n");
+
+
+
+		opf->store_line("	}\n");
+
+
 		opf->store_line("}\n");
 
 		opf->flush();
