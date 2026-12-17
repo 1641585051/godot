@@ -109,7 +109,7 @@ namespace Godot.SourceGenerators
         }
 
 
-        class UsingFind : CSharpSyntaxWalker
+        private class UsingFind : CSharpSyntaxWalker
         {
 
             public List<UsingDirectiveSyntax> AllUsingDirectiveSyntaxes { get; private set; } =
@@ -125,7 +125,7 @@ namespace Godot.SourceGenerators
 
         }
 
-        class MethodCallSymbolFound : CSharpSyntaxWalker
+        private class MethodCallSymbolFound : CSharpSyntaxWalker
         {
 
             public List<InvocationExpressionSyntax> MethodCalls { get; private set; } = new List<InvocationExpressionSyntax>();
@@ -267,8 +267,7 @@ namespace Godot.SourceGenerators
 
                 var methodName = methodSymbol.Name;
 
-                var methodArgs = methodSymbol.Parameters.Length != 0? String.Join(",", methodSymbol.Parameters.Select(t => "typeof(" + t.Type.Name + ")")) : null;
-
+                var methodArgs = methodSymbol.Parameters.Length != 0 ? String.Join(",", methodSymbol.Parameters.Select(t => "typeof(" + t.Type.Name + ")")) : null;
 
                 foreach (var attributeData in methodSymbol.GetAttributes())
                 {
@@ -284,8 +283,7 @@ namespace Godot.SourceGenerators
                             args.Add(attributeDataConstructorArgument.Value);
                     }
 
-
-                    if (attributeType is { Name: "OverNameAttribute"} && fullNameSpace == "ProFiling")
+                    if (attributeType is { Name: "OverNameAttribute" } && fullNameSpace == "ProFiling")
                     {
 
                         // see profiling.cpp ProFileEditorPlugin::get_state OverNameAttribute
@@ -310,7 +308,7 @@ namespace Godot.SourceGenerators
 
                         if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
                         {
-                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name,new Tuple<Action<StringBuilder, object[]>, object[]>(OverName,args.ToArray())));
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverName, args.ToArray())));
                         }
 
                     }
@@ -342,12 +340,12 @@ namespace Godot.SourceGenerators
 
                         if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
                         {
-                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name,new Tuple<Action<StringBuilder, object[]>, object[]>(OverColor,args.ToArray())));
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverColor, args.ToArray())));
                         }
 
 
                     }
-                    else if (attributeType is { Name: "OverTextAttribute"} && fullNameSpace == "ProFiling")
+                    else if (attributeType is { Name: "OverTextAttribute" } && fullNameSpace == "ProFiling")
                     {
 
                         void OverText(StringBuilder builder, object[] subArgs)
@@ -373,7 +371,7 @@ namespace Godot.SourceGenerators
 
                         if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
                         {
-                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name,new Tuple<Action<StringBuilder, object[]>, object[]>(OverText,args.ToArray())));
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(OverText, args.ToArray())));
                         }
 
                     }
@@ -384,7 +382,7 @@ namespace Godot.SourceGenerators
                         void DetailedRecord(StringBuilder builder, object[] subArgs)
                         {
 
-                            if (subArgs[0] is not bool isLimitDetectionBeyondTheMethodsScope )
+                            if (subArgs[0] is not bool isLimitDetectionBeyondTheMethodsScope)
                             {
                                 return;
                             }
@@ -422,12 +420,13 @@ namespace Godot.SourceGenerators
 
                                     var callType = context.Compilation.GetSemanticModel(tree).GetTypeInfo(parentNode).Type;
 
-                                    if(callType ==  null) continue;
+                                    if (callType == null) continue;
 
-                                    if (allClass.Any(c => {
-                                            var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
-                                            return callType.Name == classStr | callType.Name.EndsWith(classStr);
-                                        }))
+                                    if (allClass.Any(c => 
+                                    {
+                                        var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                                        return callType.Name == classStr | callType.Name.EndsWith(classStr);
+                                    }))
                                     {
                                         continue;
                                     }
@@ -484,7 +483,7 @@ namespace Godot.SourceGenerators
                                         classNs,
                                         "ProFilePatchClass" + classNa,
                                         "ProFilePatchMethodClass" + methodName,
-                                        string.Intern(string.Join("_", "ProFilePatchClass" , callType.Name, methodStr)));
+                                        string.Intern(string.Join("_", "ProFilePatchClass", callType.Name, methodStr)));
 
                                     // classNs may be is String.Empty
                                     allParchClassMethodNonThisProject.Add(classNs != string.Empty ? fullName : fullName.Substring(1));
@@ -507,12 +506,13 @@ namespace Godot.SourceGenerators
 
                                     var callType = context.Compilation.GetSemanticModel(tree).GetTypeInfo(parentNode).Type;
 
-                                    if(callType ==  null) continue;
+                                    if (callType == null) continue;
 
-                                    if (allClass.Any(c => {
-                                            var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
-                                            return callType.Name == classStr | callType.Name.EndsWith(classStr);
-                                        }))
+                                    if (allClass.Any(c => 
+                                    {
+                                        var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                                        return callType.Name == classStr | callType.Name.EndsWith(classStr);
+                                    }))
                                     {
                                         continue;
                                     }
@@ -656,7 +656,7 @@ namespace Godot.SourceGenerators
 
                         if (!attributesDefineFunc.Any(p => p.Key.Contains(attributeType.Name)))
                         {
-                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name,new Tuple<Action<StringBuilder, object[]>, object[]>(DetailedRecord,args.ToArray())));
+                            attributesDefineFunc.Add(new KeyValuePair<string, Tuple<Action<StringBuilder, object[]>, object[]>>(attributeType.Name, new Tuple<Action<StringBuilder, object[]>, object[]>(DetailedRecord, args.ToArray())));
                         }
 
                     }
@@ -731,7 +731,7 @@ namespace Godot.SourceGenerators
                     source.Append("\n");
 
 
-                    detailedRecordAttributeTuplePrefix.Item1(source, detailedRecordAttributeTuplePrefix .Item2);
+                    detailedRecordAttributeTuplePrefix.Item1(source, detailedRecordAttributeTuplePrefix.Item2);
 
                 }
 
