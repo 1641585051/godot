@@ -102,7 +102,6 @@ public:
 
 #endif
 	ProFileEditorPlugin();
-
 };
 
 } //namespace tracy
@@ -140,7 +139,7 @@ public:
 	tracy::ProFileEmitZeroColor(ctx, color)
 #define GodotProFileEmitZeroText(ctx, text) \
 	tracy::ProFileEmitZeroText(ctx, text)
- 
+
 // Memory allocation
 #ifdef GODOT_PROFILER_TRACK_MEMORY
 #define GodotProfileAlloc(m_ptr, m_size)                       \
