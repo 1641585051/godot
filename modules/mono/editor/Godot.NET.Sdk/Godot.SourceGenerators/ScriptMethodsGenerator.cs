@@ -422,7 +422,7 @@ namespace Godot.SourceGenerators
 
                                     if (callType == null) continue;
 
-                                    if (allClass.Any(c => 
+                                    if (allClass.Any(c =>
                                     {
                                         var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
                                         return callType.Name == classStr | callType.Name.EndsWith(classStr);
@@ -508,7 +508,7 @@ namespace Godot.SourceGenerators
 
                                     if (callType == null) continue;
 
-                                    if (allClass.Any(c => 
+                                    if (allClass.Any(c =>
                                     {
                                         var classStr = c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
                                         return callType.Name == classStr | callType.Name.EndsWith(classStr);
