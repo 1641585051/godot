@@ -31,10 +31,6 @@
 #pragma once
 #include "profiling.gen.h"
 
-#ifdef TOOLS_ENABLED
-#include "core/object/object.h"
-#include "editor/plugins/editor_plugin.h"
-#endif
 // This header provides profiling primitives (implemented as macros) for various backends.
 // See the "No profiling" branch at the bottom for a short description of the functions.
 
@@ -58,7 +54,9 @@
 
 #include "core/object/object.h"
 
-#include "core/object/object.h"
+#ifdef TOOLS_ENABLED
+#include "editor/plugins/editor_plugin.h"
+#endif
 
 // Hijacking the tracy namespace so we can use their macros.
 namespace tracy {
