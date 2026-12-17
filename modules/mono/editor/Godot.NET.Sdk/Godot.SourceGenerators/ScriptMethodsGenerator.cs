@@ -847,6 +847,7 @@ namespace Godot.SourceGenerators
                 source.Append(" {\n\n");
             }
 
+
             if (isInnerClass)
             {
                 var containingType = symbol.ContainingType;
