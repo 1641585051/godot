@@ -218,8 +218,6 @@ namespace Godot.SourceGenerators
                 return;
             }
 
-            
-
             string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()
                                 + "_ProFileMethod.generated";
 
