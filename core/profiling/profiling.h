@@ -50,7 +50,6 @@
 
 #include <tracy/TracyC.h>
 #include <tracy/Tracy.hpp>
-#include <tracy/TracyC.h>
 
 #include "core/object/object.h"
 
@@ -62,7 +61,7 @@
 namespace tracy {
 const SourceLocationData *intern_source_location(const void *p_function_ptr, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script);
 
-class TracyCZoneCtxA : public Object{
+class TracyCZoneCtxA : public Object {
 	GDCLASS(TracyCZoneCtxA, Object);
 public:
 	TracyCZoneCtx tracyCZoneCtx;
@@ -77,30 +76,30 @@ TracyCZoneCtxA *ProFileEmitZoneBegin(const StringName &p_location_format_str, co
 
 void ProFileEmitZoneEnd(TracyCZoneCtxA *ctx);
 
-void ProFileEmitZeroName(TracyCZoneCtxA *ctx,const StringName &p_name);
+void ProFileEmitZeroName(TracyCZoneCtxA *ctx, const StringName &p_name);
 
-void ProFileEmitZeroColor(TracyCZoneCtxA *ctx,uint32_t color);
+void ProFileEmitZeroColor(TracyCZoneCtxA *ctx, uint32_t color);
 
-void ProFileEmitZeroText(TracyCZoneCtxA *ctx,const StringName &p_text);
+void ProFileEmitZeroText(TracyCZoneCtxA *ctx, const StringName &p_text);
 
-class ProFileEditorPlugin 
+class ProFileEditorPlugin
 #ifdef TOOLS_ENABLED
-		
-: public EditorPlugin {
+
+		: public EditorPlugin {
 	GDCLASS(ProFileEditorPlugin, EditorPlugin);
 
 public:
 	virtual String get_plugin_name() const override { return "ProFile"; }
-	virtual Dictionary get_state()const override ;
+	virtual Dictionary get_state() const override;
 
 	bool has_main_screen() const override { return false; }
-	
-	virtual void set_state(const Dictionary &p_state) override ;
+
+	virtual void set_state(const Dictionary &p_state) override;
 
 #else
 {
 public:
-	
+
 #endif
 	ProFileEditorPlugin();
 
@@ -136,11 +135,11 @@ public:
 	tracy::ProFileEmitZoneEnd(ctx)
 
 #define GodotProFileEmitZeroName(ctx, name) \
-    tracy::ProFileEmitZeroName(ctx, name)
+	tracy::ProFileEmitZeroName(ctx, name)
 #define GodotProFileEmitZeroColor(ctx, color) \
-    tracy::ProFileEmitZeroColor(ctx, color)
+	tracy::ProFileEmitZeroColor(ctx, color)
 #define GodotProFileEmitZeroText(ctx, text) \
-    tracy::ProFileEmitZeroText(ctx, text)
+	tracy::ProFileEmitZeroText(ctx, text)
  
 // Memory allocation
 #ifdef GODOT_PROFILER_TRACK_MEMORY
@@ -191,7 +190,6 @@ struct PerfettoGroupedEventEnder {
 
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
-
 
 #define GodotProfileAlloc(m_ptr, m_size)
 #define GodotProfileFree(m_ptr)
@@ -252,7 +250,6 @@ private:
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
 
-
 // Instruments has its own memory profiling, so these are no-ops.
 #define GodotProfileAlloc(m_ptr, m_size)
 #define GodotProfileFree(m_ptr)
@@ -290,6 +287,5 @@ void godot_cleanup_profiler();
 #define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
 // Define a zone for a system call from a script (dynamic source location).
 #define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
-
 
 #endif
