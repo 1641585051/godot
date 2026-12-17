@@ -63,11 +63,12 @@ const SourceLocationData *intern_source_location(const void *p_function_ptr, con
 
 class TracyCZoneCtxA : public Object {
 	GDCLASS(TracyCZoneCtxA, Object);
+
 public:
 	TracyCZoneCtx tracyCZoneCtx;
 
 	TracyCZoneCtxA();
-	
+
 	~TracyCZoneCtxA();
 };
 
