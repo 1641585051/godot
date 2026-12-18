@@ -195,7 +195,7 @@ def run_msbuild(tools: ToolsLocation, sln: str, chdir_to: str, msbuild_args: lis
     return subprocess.call(args, env=msbuild_env, cwd=chdir_to)
 
 
-def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, werror):
+def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, use_tracy_on_cs, werror):
     target_filenames = [
         "GodotSharp.dll",
         "GodotSharp.pdb",
@@ -222,6 +222,8 @@ def build_godot_api(msbuild_tool, module_dir, output_dir, push_nupkgs_local, pre
             args += ["/p:GodotNoDeprecated=true"]
         if werror:
             args += ["/p:TreatWarningsAsErrors=true"]
+        if use_tracy_on_cs:
+            args += ["/p:UseTracyOnCs=true"] 
 
         sln = os.path.join(module_dir, "glue/GodotSharp/GodotSharp.sln")
         exit_code = run_msbuild(msbuild_tool, sln=sln, chdir_to=module_dir, msbuild_args=args)
@@ -349,7 +351,7 @@ def build_all(
 
     # Godot API
     exit_code = build_godot_api(
-        msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, werror
+        msbuild_tool, module_dir, output_dir, push_nupkgs_local, precision, no_deprecated, use_tracy_on_cs, werror
     )
     if exit_code != 0:
         return exit_code
