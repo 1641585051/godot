@@ -220,7 +220,7 @@ void tracy::ProFileEmitZoneEnd(tracy::TracyCZoneCtxA *ctx){
 
 	___tracy_emit_zone_end(ctx->tracyCZoneCtx); 
 
-	memdelete_notnull(ctx);
+	memdelete(ctx);
 }
 
 #ifdef TOOLS_ENABLED
@@ -302,7 +302,7 @@ void tracy::ProFileEditorPlugin::set_state(const Dictionary &p_state){
 
 #if defined(MODULE_MONO_ENABLED) 
 		
-	EditorNode::get_singleton()->get_project_settings()->get_autoload_settings()->autoload_add("CSProFilingMain", "res://CSProFilingMain.cs");
+	EditorNode::get_singleton()->get_project_settings()->get_autoload_settings()->autoload_add("CSProFilingMain", "res://CSProFilingMain.cs", true);
 		
 #endif
 
