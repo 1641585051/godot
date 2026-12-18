@@ -154,7 +154,6 @@ _ALWAYS_INLINE_ const tracy::SourceLocationData *intern_source_location_build_da
 	TracyInternTable::source_location_table[idx] = _data;
 
 	return &_data->source_location_data;
-
 }
 
 
@@ -162,9 +161,8 @@ const tracy::SourceLocationData *intern_source_location(const void *p_function_p
 	ERR_FAIL_COND_V(!configured, &dummy_source_location);
 
 	const uint32_t hash = HashMapHasherDefault::hash(p_function_ptr);
-	
-	return intern_source_location_build_data(hash, p_file, p_function, p_name, p_line, p_is_script);
 
+	return intern_source_location_build_data(hash, p_file, p_function, p_name, p_line, p_is_script);
 }
 
 const tracy::SourceLocationData *intern_source_location_use_foramt_str(const StringName &p_location_format_str, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script) {
@@ -175,32 +173,16 @@ const tracy::SourceLocationData *intern_source_location_use_foramt_str(const Str
 	return intern_source_location_build_data(hash, p_file, p_function, p_name, p_line, p_is_script);
 }
 
+tracy::TracyCZoneCtxA::TracyCZoneCtxA() {}
 
-tracy::TracyCZoneCtxA::TracyCZoneCtxA() {
-
-}
-
-
-tracy::TracyCZoneCtxA::~TracyCZoneCtxA() {
-
-
-}
+tracy::TracyCZoneCtxA::~TracyCZoneCtxA() {}
 
 tracy::TracyCZoneCtxA *tracy::ProFileEmitZoneBegin(const StringName &p_location_format_str, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script) {
-
 	const tracy::SourceLocationData *locationdata = intern_source_location_use_foramt_str(p_location_format_str, p_file, p_function, p_name, p_line, p_is_script);
 
 	tracy::TracyCZoneCtxA *ctx_ptr = memnew(tracy::TracyCZoneCtxA);
 
-	uint64_t srcloc_alloc = ___tracy_alloc_srcloc_name(
-		locationdata->line,
-		locationdata->file,
-		strlen(locationdata->file),
-		locationdata->function,
-		strlen(locationdata->function),
-		locationdata->name,
-		strlen(locationdata->name),
-		locationdata->color);
+	uint64_t srcloc_alloc = ___tracy_alloc_srcloc_name(locationdata->line, locationdata->file, strlen(locationdata->file), locationdata->function, strlen(locationdata->function), locationdata->name, strlen(locationdata->name), locationdata->color);
 
 	TracyCZoneCtx ctx = ___tracy_emit_zone_begin_alloc(srcloc_alloc, p_is_script);
 
@@ -211,22 +193,22 @@ tracy::TracyCZoneCtxA *tracy::ProFileEmitZoneBegin(const StringName &p_location_
 
 
 void tracy::ProFileEmitZoneEnd(tracy::TracyCZoneCtxA *ctx) {
-	___tracy_emit_zone_end(ctx->tracyCZoneCtx); 
+	___tracy_emit_zone_end(ctx->tracyCZoneCtx);
 
 	memdelete(ctx);
 }
 
 #ifdef TOOLS_ENABLED
-Dictionary tracy::ProFileEditorPlugin::get_state() const { 
+Dictionary tracy::ProFileEditorPlugin::get_state() const {
 
 	Dictionary d;
 
 
-#if defined(MODULE_MONO_ENABLED) 
+#if defined(MODULE_MONO_ENABLED)
 
 	String path = String("res://CSProFilingMain.cs");
 
-	if(!FileAccess::exists(path)) {
+	if (!FileAccess::exists(path)) {
 
 		Ref<FileAccess> opf = FileAccess::open(path,FileAccess::ModeFlags::WRITE);
 
@@ -278,24 +260,20 @@ Dictionary tracy::ProFileEditorPlugin::get_state() const {
 
 		opf->flush();
 		opf->close();
-	
 	}
 
 #endif
 
 	d["is_build_proFile_CSFile"] = true;
 	return d;
-	
 }
 
 void tracy::ProFileEditorPlugin::set_state(const Dictionary &p_state) {
-
 #if defined(MODULE_MONO_ENABLED) 
 
 	EditorNode::get_singleton()->get_project_settings()->get_autoload_settings()->autoload_add("CSProFilingMain", "res://CSProFilingMain.cs", true);
 
 #endif
-
 }
 
 #endif
