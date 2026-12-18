@@ -40,6 +40,7 @@
 #include "editor/editor_node.h"
 #include "editor/settings/project_settings_editor.h"
 #include "modules/modules_enabled.gen.h" // For mono.
+
 #endif // TOOLS_ENABLED
 
 namespace tracy {
@@ -191,7 +192,6 @@ tracy::TracyCZoneCtxA *tracy::ProFileEmitZoneBegin(const StringName &p_location_
 	return ctx_ptr;
 }
 
-
 void tracy::ProFileEmitZoneEnd(tracy::TracyCZoneCtxA *ctx) {
 	___tracy_emit_zone_end(ctx->tracyCZoneCtx);
 
@@ -200,17 +200,14 @@ void tracy::ProFileEmitZoneEnd(tracy::TracyCZoneCtxA *ctx) {
 
 #ifdef TOOLS_ENABLED
 Dictionary tracy::ProFileEditorPlugin::get_state() const {
-
 	Dictionary d;
-
 
 #if defined(MODULE_MONO_ENABLED)
 
 	String path = String("res://CSProFilingMain.cs");
 
 	if (!FileAccess::exists(path)) {
-
-		Ref<FileAccess> opf = FileAccess::open(path,FileAccess::ModeFlags::WRITE);
+		Ref<FileAccess> opf = FileAccess::open(path, FileAccess::ModeFlags::WRITE);
 
 		opf->store_line("using Godot;\n");
 		opf->store_line("using System;\n");
@@ -269,7 +266,7 @@ Dictionary tracy::ProFileEditorPlugin::get_state() const {
 }
 
 void tracy::ProFileEditorPlugin::set_state(const Dictionary &p_state) {
-#if defined(MODULE_MONO_ENABLED) 
+#if defined(MODULE_MONO_ENABLED)
 
 	EditorNode::get_singleton()->get_project_settings()->get_autoload_settings()->autoload_add("CSProFilingMain", "res://CSProFilingMain.cs", true);
 
