@@ -281,7 +281,7 @@ namespace Godot.SourceGenerators
                             args.Add(attributeDataConstructorArgument.Value);
                     }
 
-                    if (attributeType is { Name: "OverNameAttribute" } && fullNameSpace == "ProFiling")
+                    if (attributeType is { Name: "OverNameAttribute" } && fullNameSpace == "Godot.ProFiling")
                     {
 
                         // see profiling.cpp ProFileEditorPlugin::get_state OverNameAttribute
@@ -310,7 +310,7 @@ namespace Godot.SourceGenerators
                         }
 
                     }
-                    else if (attributeType is { Name: "OverColorAttribute" } && fullNameSpace == "ProFiling")
+                    else if (attributeType is { Name: "OverColorAttribute" } && fullNameSpace == "Godot.ProFiling")
                     {
                         // see profiling.cpp ProFileEditorPlugin::get_state OverNameAttribute
                         void OverColor(StringBuilder builder, object[] subArgs)
@@ -343,7 +343,7 @@ namespace Godot.SourceGenerators
 
 
                     }
-                    else if (attributeType is { Name: "OverTextAttribute" } && fullNameSpace == "ProFiling")
+                    else if (attributeType is { Name: "OverTextAttribute" } && fullNameSpace == "Godot.ProFiling")
                     {
 
                         void OverText(StringBuilder builder, object[] subArgs)
@@ -373,7 +373,7 @@ namespace Godot.SourceGenerators
                         }
 
                     }
-                    else if (attributeType is { Name: "DetailedRecordAttribute" } && fullNameSpace == "ProFiling")
+                    else if (attributeType is { Name: "DetailedRecordAttribute" } && fullNameSpace == "Godot.ProFiling")
                     {
 
                         void DetailedRecord(StringBuilder builder, object[] subArgs)
