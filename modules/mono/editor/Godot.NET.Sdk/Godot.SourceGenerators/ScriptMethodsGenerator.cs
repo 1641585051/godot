@@ -108,7 +108,7 @@ namespace Godot.SourceGenerators
             }
         }
 
-
+#if USE_TRACY
         private class UsingFind : CSharpSyntaxWalker
         {
 
@@ -375,7 +375,6 @@ namespace Godot.SourceGenerators
                     }
                     else if (attributeType is { Name: "DetailedRecordAttribute" } && fullNameSpace == "ProFiling")
                     {
-
 
                         void DetailedRecord(StringBuilder builder, object[] subArgs)
                         {
@@ -814,6 +813,8 @@ namespace Godot.SourceGenerators
             context.AddSource(uniqueHint, SourceText.From(source.ToString(), Encoding.UTF8));
 
         }
+
+#endif
 
         private static void VisitGodotScriptClass(
             GeneratorExecutionContext context,

@@ -41,7 +41,8 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);GODOT</DefineConstants>
     <DefineConstants Condition=" '$(GodotFloat64)' == 'true' ">REAL_T_IS_DOUBLE;$(DefineConstants)</DefineConstants>
-    <DefineConstants Condition=" '$(UseTracyOnCs)'== 'true' ">USE_TRACY</DefineConstants>
+    <ProfilingType>null</ProfilingType>
+    <DefineConstants Condition=" '$(UseProfilingOnCs)'== 'true' ">$(ProfilingType)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

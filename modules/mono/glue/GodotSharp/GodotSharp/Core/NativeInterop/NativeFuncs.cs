@@ -646,12 +646,6 @@ namespace Godot.NativeInterop
 
         public static partial void godotsharp_godot_proFile_emit_zero_text(IntPtr ctx, in godot_string p_text);
 
-#elif USE_PERFETTO
-
-#elif USE_INSTRUMENTS
-
-#else
-
 #endif
 
     }

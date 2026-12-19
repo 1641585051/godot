@@ -22,7 +22,8 @@
     <!-- Do not include the generator as a lib dependency -->
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <DefineConstants Condition="'$(UseTracyOnCs)'== 'true'">USE_TRACY</DefineConstants>
+    <ProfilingType>null</ProfilingType>
+    <DefineConstants Condition="'$(UseProfilingOnCs)'== 'true'">$(ProfilingType)</DefineConstants>
   </PropertyGroup>
   <!-- Analyzer release tracking -->
   <ItemGroup>
