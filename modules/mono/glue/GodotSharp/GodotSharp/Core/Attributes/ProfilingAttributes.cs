@@ -2,7 +2,7 @@ using System;
 
 namespace Godot
 {
-    /// The ProFiling-related interfaces might need extra properties to control and provide certain functions, and these properties can be defined here.
+    // The ProFiling-related interfaces might need extra properties to control and provide certain functions, and these properties can be defined here.
     namespace ProFiling
     {   
 #if USE_TRACY
@@ -12,12 +12,8 @@ namespace Godot
         [AttributeUsage(AttributeTargets.Method)]
         public class OverNameAttribute : Attribute
         {
-            public string name;
+            public string name { get; }
 
-            /// <summary>
-            /// create a new overName attrrbute instance
-            /// </summary>
-            /// <param name="overrideName">a new name that's been recorded</param>
             public OverNameAttribute(string overrideName)
             {
                 name = overrideName;
@@ -30,12 +26,8 @@ namespace Godot
         [AttributeUsage(AttributeTargets.Method)]
         public class OverColorAttribute : Attribute
         {
-            public string color;
+            public string color { get; }
 
-            /// <summary>
-            /// create a new overColor attrrbute instance
-            /// </summary>
-            /// <param name="overrideColor">a new color name that's been recorded</param>
             public OverColorAttribute(string overrideColor)
             {
                 color = overrideColor;
@@ -49,12 +41,8 @@ namespace Godot
         [AttributeUsage(AttributeTargets.Method)]
         public class OverTextAttribute : Attribute
         {
-            public string text;
+            public string text { get; }
 
-            /// <summary>
-            /// create a new overText attrrbute instance
-            /// </summary>
-            /// <param name="overrideText">a new text name that's been recorded</param>
             public OverTextAttribute(string overrideText)
             {
                 text = overrideText;
@@ -68,9 +56,9 @@ namespace Godot
         [AttributeUsage(AttributeTargets.Method)]
         public class DetailedRecordAttribute : Attribute
         {
-            public bool IsLimitDetectionBeyondTheMethodsScope = false;
+            public bool IsLimitDetectionBeyondTheMethodsScope { get; } 
 
-            public DetailedRecordAttribute(bool isLimitDetectionBeyondTheMethodsScope)
+            public DetailedRecordAttribute(bool isLimitDetectionBeyondTheMethodsScope = false)
             {
                 IsLimitDetectionBeyondTheMethodsScope = isLimitDetectionBeyondTheMethodsScope;
             }
